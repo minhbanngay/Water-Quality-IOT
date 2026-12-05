@@ -15,7 +15,7 @@ venv/
 *.db
 *.sqlite
 
-# Tài liệu và hình ảnh của bên thứ ba (đề bài, lab, datasheet, ảnh shop): giữ local, không đưa lên repo public
+
 docs/*.pdf
 docs/*.docx
 IOT-devices/
