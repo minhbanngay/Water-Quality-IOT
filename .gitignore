@@ -16,6 +16,7 @@ venv/
 *.sqlite
 
 
-docs/*.pdf
-docs/*.docx
+docs/
 IOT-devices/
+
+Agents.md
