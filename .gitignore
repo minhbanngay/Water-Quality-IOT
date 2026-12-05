@@ -1,0 +1,21 @@
+# Secrets
+firmware/**/secrets.h
+gateway/config.yaml
+.env
+
+# Build / tooling
+.pio/
+.vscode/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Data
+*.db
+*.sqlite
+
+# Tài liệu và hình ảnh của bên thứ ba (đề bài, lab, datasheet, ảnh shop): giữ local, không đưa lên repo public
+docs/*.pdf
+docs/*.docx
+IOT-devices/
