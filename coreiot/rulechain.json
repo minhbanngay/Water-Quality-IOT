@@ -1,0 +1,417 @@
+{
+  "ruleChain": {
+    "name": "Tank Monitor Rule Chain",
+    "type": "CORE",
+    "firstRuleNodeId": null,
+    "root": false,
+    "debugMode": false,
+    "configuration": null,
+    "additionalInfo": {
+      "description": "Giám sát nước: ngưỡng có trễ, đếm mẫu liên tiếp, alarm và LED"
+    }
+  },
+  "metadata": {
+    "version": 2,
+    "firstNodeIndex": 0,
+    "nodes": [
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbMsgTypeSwitchNode",
+        "name": "Message Type Switch",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "version": 0
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 260,
+          "layoutY": 250
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgTimeseriesNode",
+        "name": "Save Timeseries",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "configuration": {
+          "defaultTTL": 0,
+          "useServerTs": false,
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          }
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 660,
+          "layoutY": 130
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode",
+        "name": "Save Client Attributes",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 3,
+        "configuration": {
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          },
+          "scope": "CLIENT_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": true
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 660,
+          "layoutY": 250
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.rpc.TbSendRPCRequestNode",
+        "name": "RPC từ dashboard",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "timeoutInSeconds": 60
+        },
+        "additionalInfo": {
+          "description": "Chuyển lệnh của switch/nút trên dashboard xuống Gateway",
+          "layoutX": 660,
+          "layoutY": 370
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.metadata.TbGetAttributesNode",
+        "name": "Đọc ngưỡng",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "configuration": {
+          "tellFailureIfAbsent": false,
+          "fetchTo": "METADATA",
+          "clientAttributeNames": [],
+          "sharedAttributeNames": [],
+          "serverAttributeNames": [
+            "tds_high_ppm",
+            "tds_recover_ppm",
+            "water_temp_high_c",
+            "water_temp_recover_c",
+            "hold_samples",
+            "over_count"
+          ],
+          "latestTsKeyNames": [],
+          "getLatestValueWithTs": false
+        },
+        "additionalInfo": {
+          "description": "Ngưỡng là server attribute của tank-monitor, sửa được ngay trên dashboard",
+          "layoutX": 940,
+          "layoutY": 130
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Đánh giá mẫu",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return msg;",
+          "tbelScript": "var tds = msg['tds_ppm'];\nvar temp = msg['water_temperature_c'];\nvar tdsHigh = parseFloat(metadata['ss_tds_high_ppm']);\nvar tdsRecover = parseFloat(metadata['ss_tds_recover_ppm']);\nvar tempHigh = parseFloat(metadata['ss_water_temp_high_c']);\nvar tempRecover = parseFloat(metadata['ss_water_temp_recover_c']);\nvar hold = parseInt(metadata['ss_hold_samples']);\nvar prev = metadata['ss_over_count'] == null ? 0 : parseInt(metadata['ss_over_count']);\n\n// Cảm biến lỗi thì trường đó không được gửi lên: không tính là vượt, cũng không đủ căn cứ để báo phục hồi.\nvar tdsOver = tds != null && tds >= tdsHigh;\nvar tempOver = temp != null && temp >= tempHigh;\nvar over = tdsOver || tempOver;\nvar recovered = tds != null && temp != null && tds <= tdsRecover && temp <= tempRecover;\n\n// Mẫu gửi bù sau khi mất mạng là dữ liệu cũ: chỉ lưu, không được tạo/xóa alarm hay bật LED.\nvar now = new Date().getTime();\nvar stale = metadata['ts'] != null && now - parseLong(metadata['ts']) > 60000;\n\nvar count = prev;\nvar decision = 'NONE';\nif (!stale) {\n  // Chặn trên ở hold để không ghi attribute mãi khi nước vượt ngưỡng lâu.\n  count = over ? (prev + 1 > hold ? hold : prev + 1) : 0;\n  if (over && count >= hold) {\n    decision = 'RAISE';\n  } else if (recovered) {\n    decision = 'CLEAR';\n  }\n}\n\nvar reason = '';\nif (tdsOver) {\n  reason = 'TDS ' + tds + ' ppm >= ' + tdsHigh;\n}\nif (tempOver) {\n  reason = reason + (tdsOver ? '; ' : '') + 'Nhiệt độ nước ' + temp + ' °C >= ' + tempHigh;\n}\nmetadata['over_count'] = '' + count;\nmetadata['decision'] = decision;\nmetadata['reason'] = reason;\nreturn {msg: msg, metadata: metadata, msgType: msgType};\n"
+        },
+        "additionalInfo": {
+          "description": "over / recovered / giữa hai ngưỡng (trễ), đếm số mẫu vượt liên tiếp",
+          "layoutX": 1220,
+          "layoutY": 130
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsSwitchNode",
+        "name": "Raise / Clear?",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return msg;",
+          "tbelScript": "var next = [];\nif (metadata['over_count'] != metadata['ss_over_count']) {\n  next.push('Count changed');\n}\nif (metadata['decision'] == 'RAISE') {\n  next.push('Raise');\n}\nif (metadata['decision'] == 'CLEAR') {\n  next.push('Clear');\n}\nreturn next;\n"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1500,
+          "layoutY": 130
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "over_count -> attribute",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return msg;",
+          "tbelScript": "var m = {over_count: parseInt(metadata['over_count'])};\nreturn {msg: m, metadata: metadata, msgType: 'POST_ATTRIBUTES_REQUEST'};\n"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1840,
+          "layoutY": 30
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode",
+        "name": "Lưu over_count",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 3,
+        "configuration": {
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          },
+          "scope": "SERVER_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": true
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 2120,
+          "layoutY": 30
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Tạo alarm",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "alarmType": "Nước ngoài ngưỡng cấu hình",
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildJs": "return msg;",
+          "alarmDetailsBuildTbel": "var d = {};\nd.reason = metadata['reason'];\nd.tds_ppm = msg['tds_ppm'];\nd.water_temperature_c = msg['water_temperature_c'];\nd.samples_in_a_row = metadata['over_count'];\nreturn d;\n",
+          "severity": "MAJOR",
+          "propagate": false,
+          "propagateToOwner": false,
+          "propagateToTenant": false,
+          "useMessageAlarmData": false,
+          "overwriteAlarmDetails": false,
+          "dynamicSeverity": false,
+          "relationTypes": []
+        },
+        "additionalInfo": {
+          "description": "Alarm đang active thì ra nhánh Updated, không ra Created, nên LED và thông báo không lặp",
+          "layoutX": 1840,
+          "layoutY": 130
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbClearAlarmNode",
+        "name": "Xóa alarm",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "alarmType": "Nước ngoài ngưỡng cấu hình",
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildJs": "return msg;",
+          "alarmDetailsBuildTbel": "var d = {};\nd.reason = 'Đã về dưới ngưỡng phục hồi';\nd.tds_ppm = msg['tds_ppm'];\nd.water_temperature_c = msg['water_temperature_c'];\nreturn d;\n"
+        },
+        "additionalInfo": {
+          "description": "Không có alarm active thì ra nhánh False, không làm gì",
+          "layoutX": 1840,
+          "layoutY": 230
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "LED ON",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return msg;",
+          "tbelScript": "var m = {method: 'setStateLED', params: true};\nreturn {msg: m, metadata: metadata, msgType: 'RPC_CALL_FROM_SERVER_TO_DEVICE'};\n"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 2120,
+          "layoutY": 130
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "LED OFF",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return msg;",
+          "tbelScript": "var m = {method: 'setStateLED', params: false};\nreturn {msg: m, metadata: metadata, msgType: 'RPC_CALL_FROM_SERVER_TO_DEVICE'};\n"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 2120,
+          "layoutY": 230
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.rpc.TbSendRPCRequestNode",
+        "name": "RPC setStateLED",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "timeoutInSeconds": 10
+        },
+        "additionalInfo": {
+          "description": "Hành động tự động của alarm: CoreIOT -> Gateway -> Node B -> Node A",
+          "layoutX": 2400,
+          "layoutY": 180
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbLogNode",
+        "name": "Log lỗi",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return msg;",
+          "tbelScript": "return 'msg=' + JSON.stringify(msg) + ' metadata=' + JSON.stringify(metadata);"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1840,
+          "layoutY": 400
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Post telemetry"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 2,
+        "type": "Post attributes"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 3,
+        "type": "RPC Request to Device"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 4,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 5,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 14,
+        "type": "Failure"
+      },
+      {
+        "fromIndex": 5,
+        "toIndex": 6,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 5,
+        "toIndex": 14,
+        "type": "Failure"
+      },
+      {
+        "fromIndex": 6,
+        "toIndex": 7,
+        "type": "Count changed"
+      },
+      {
+        "fromIndex": 6,
+        "toIndex": 9,
+        "type": "Raise"
+      },
+      {
+        "fromIndex": 6,
+        "toIndex": 10,
+        "type": "Clear"
+      },
+      {
+        "fromIndex": 6,
+        "toIndex": 14,
+        "type": "Failure"
+      },
+      {
+        "fromIndex": 7,
+        "toIndex": 8,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 9,
+        "toIndex": 11,
+        "type": "Created"
+      },
+      {
+        "fromIndex": 9,
+        "toIndex": 14,
+        "type": "Failure"
+      },
+      {
+        "fromIndex": 10,
+        "toIndex": 12,
+        "type": "Cleared"
+      },
+      {
+        "fromIndex": 10,
+        "toIndex": 14,
+        "type": "Failure"
+      },
+      {
+        "fromIndex": 11,
+        "toIndex": 13,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 12,
+        "toIndex": 13,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 14,
+        "type": "Failure"
+      }
+    ],
+    "ruleChainConnections": null
+  }
+}
