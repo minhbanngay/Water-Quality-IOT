@@ -104,7 +104,7 @@ function render(d){
  $('wts').innerHTML=d.status&64?'<b class="bad">MÔ PHỎNG</b> · DS18B20 hỏng':'DS18B20';
  $('at').textContent=f(d.air_temperature_c,1);$('rh').textContent=f(d.air_humidity_pct,1);
  $('src').textContent=d.air_temperature_c==null?'DHT20 lỗi':'DHT20';
- $('tdss').textContent=d.tds_ppm==null?'lỗi cảm biến':(d.tds_ppm<300?'nước sạch':d.tds_ppm<600?'chấp nhận được':'cao');
+ $('tdss').textContent=d.tds_ppm==null?'lỗi cảm biến':d.tds_mv+' mV · chưa hiệu chuẩn';
  $('age').textContent='dữ liệu cách đây '+(d.age/1000).toFixed(1)+' s';
  $('perNow').textContent='hiện tại '+(d.period_ms/1000)+' s';
  if(document.activeElement!==$('per')&&!$('per').value)$('per').placeholder=d.period_ms/1000;
