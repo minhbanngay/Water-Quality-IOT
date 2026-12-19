@@ -1,49 +1,64 @@
-// P0 — kiểm tra board: nháy LED GPIO2, in MAC, tự kiểm CRC16-Modbus.
-// Sẽ được thay bằng cầu nối ESP-NOW <-> Serial ở P2/P3.
+// Node B — cầu nối: ESP-NOW (Node A) <-> USB Serial JSON (Gateway) + web local (T07) + OTA qua CoreIOT (T14).
 #include <Arduino.h>
-#include <WiFi.h>
 
 #include "config.h"
-#include "tank_protocol.h"
+#include "credentials.h"
+#include "espnow_bridge.h"
+#include "ota_client.h"
+#include "serial_link.h"
+#include "web_ui.h"
+#include "wifi_manager.h"
 
-static bool crcSelfTest() {
-  const uint8_t frame[] = {0x01, 0x03, 0x00, 0x00, 0x00, 0x02};  // mong đợi CRC C4 0B
-  uint16_t crc = crc16_modbus(frame, sizeof(frame));
-  bool modbusOk = (crc & 0xFF) == 0xC4 && (crc >> 8) == 0x0B;
-
-  CmdPacket c{};
-  c.type = MSG_CMD;
-  c.cmd_id = 7;
-  c.cmd = CMD_SET_LED;
-  c.arg = 1;
-  proto_seal(&c, sizeof(c));
-  bool sealOk = proto_check(&c, sizeof(c), MSG_CMD);
-  bool wrongTypeRejected = !proto_check(&c, sizeof(c), MSG_ACK);
-
-  Serial.printf("# CRC modbus=%04X (%s), seal/check=%s, wrong type rejected=%s\n", crc,
-                modbusOk ? "OK" : "FAIL", sealOk ? "OK" : "FAIL", wrongTypeRejected ? "OK" : "FAIL");
-  return modbusOk && sealOk && wrongTypeRejected;
-}
+static uint16_t g_last_seq = 0;
+static uint32_t g_last_up = 0;
+static bool g_forwarded_any = false;
 
 void setup() {
-  Serial.begin(115200);
+  serial_begin();
   pinMode(PIN_STATUS_LED, OUTPUT);
-  WiFi.mode(WIFI_STA);
   delay(200);
-  Serial.println("\n# === Node B (ESP32 bridge) P0, fw " FW_VERSION " ===");
-  Serial.printf("# Packet sizes: data=%u cmd=%u ack=%u\n", (unsigned)sizeof(DataPacket),
-                (unsigned)sizeof(CmdPacket), (unsigned)sizeof(AckPacket));
-  crcSelfTest();
+  LOG("=== Node B (ESP32 bridge) fw " FW_VERSION " ===");
+#ifdef OTA_TEST_CRASH
+  abort();  // bản cố tình hỏng để thử quay lui (REQ-B5), chỉ có trong env:node_b_ota_crash
+#endif
+  const Credentials& cred = creds_load();
+  wifi_begin(cred.ssid, cred.pass, 10000);
+  bool ok = bridge_begin();
+  LOG("ESP-NOW %s, channel %u. Manual commands: led 0|1, period <ms>, status, k <factor>", ok ? "ready" : "INIT FAILED",
+      wifi_channel());
+  web_begin();
+  ota_begin(cred.token);
 }
 
 void loop() {
-  static uint32_t last = 0;
-  static bool on = false;
-  if (millis() - last >= 1000) {
-    last = millis();
-    on = !on;
-    digitalWrite(PIN_STATUS_LED, on);
-    // Dòng log bắt đầu bằng '#' theo quy ước Serial (spec §4) để gateway bỏ qua.
-    Serial.printf("# MAC STA: %s  uptime=%lu ms\n", WiFi.macAddress().c_str(), (unsigned long)millis());
+  serial_poll();
+  wifi_loop();
+  web_loop();
+  ota_loop();
+
+  // Gói dữ liệu mới -> đúng một dòng JSON (REQ-B1). Nhận diện gói mới bằng (seq, uptime).
+  DataPacket p;
+  uint32_t age;
+  if (bridge_get_latest(&p, &age) && (!g_forwarded_any || p.seq != g_last_seq || p.uptime_ms != g_last_up)) {
+    g_forwarded_any = true;
+    g_last_seq = p.seq;
+    g_last_up = p.uptime_ms;
+    serial_send_data(p, age);
+    digitalWrite(PIN_STATUS_LED, !digitalRead(PIN_STATUS_LED));  // nháy mỗi gói nhận được
+  }
+
+  // ACK từ Node A về đúng nơi phát lệnh: web dùng cmd_id >= 32768, còn lại là Gateway/gõ tay (REQ-B2).
+  AckPacket a;
+  while (bridge_poll_ack(&a)) {
+    if (a.cmd_id >= 32768) web_on_ack(a);
+    else serial_send_ack(a);
+  }
+
+  static uint32_t last_status = 0;
+  if (millis() - last_status >= 10000) {
+    last_status = millis();
+    serial_send_status();
+    // Báo kênh thật cho Node A (REQ-A5). Chỉ gửi khi đang nghe được Node A, để không chặn 150 ms vô ích.
+    if (bridge_node_a_online()) bridge_send_cmd(0, CMD_SYNC_CHANNEL, wifi_channel());
   }
 }
