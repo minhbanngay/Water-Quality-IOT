@@ -8,6 +8,7 @@ coreiot:
   token: access-token-of-device-tank-monitor
 web:
   port: 8080
+  host: 0.0.0.0     # 127.0.0.1 nếu chỉ xem trên laptop; 0.0.0.0 để điện thoại cùng mạng mở được
 db_path: gateway.db
 ack_timeout_s: 3
 stale_after_s: 15
