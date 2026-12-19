@@ -4,17 +4,32 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define TANK_PROTO_VERSION 1
+// v2 (18/12): bỏ SHT40 nên đổi ý nghĩa status. Tăng version để Node A/Node B lệch phiên bản thì gói bị loại
+// ngay (rx_bad tăng) thay vì hiểu sai bit trạng thái. Hai node phải nạp cùng lúc.
+#define TANK_PROTO_VERSION 2
 
 enum MsgType : uint8_t { MSG_DATA = 1, MSG_CMD = 2, MSG_ACK = 3 };
-enum CmdCode : uint8_t { CMD_SET_PERIOD = 1, CMD_GET_STATUS = 2, CMD_SET_LED = 3, CMD_SET_TDS_K = 4 };
+enum CmdCode : uint8_t {
+  CMD_SET_PERIOD = 1,
+  CMD_GET_STATUS = 2,
+  CMD_SET_LED = 3,
+  CMD_SET_TDS_K = 4,
+  CMD_SYNC_CHANNEL = 5,  // B -> A mỗi 10 s, cmd_id = 0, arg = kênh của Node B, không ACK
+};
 enum AckResult : uint8_t { ACK_OK = 0, ACK_BAD_ARG = 1, ACK_UNKNOWN_CMD = 2, ACK_BUSY = 3 };
+// Bit 2 và 5 từng dành cho SHT40 (đã bỏ): để trống, không dùng lại, giữ nguyên giá trị các bit còn lại
+// để dữ liệu cũ trong SQLite vẫn đọc đúng.
 enum StatusBit : uint8_t {
   ST_DS18B20_ERR = 1 << 0,
   ST_TDS_ERR = 1 << 1,
-  ST_SHT40_ERR = 1 << 2,
   ST_TDS_UNCOMPENSATED = 1 << 3,
+  ST_DHT20_ERR = 1 << 4,
+  // Nhiệt độ nước là giá trị mô phỏng vì DS18B20 hỏng (REQ-A8). Chỉ thêm bit mới nên không cần tăng version.
+  ST_WATER_SIM = 1 << 6,
 };
+
+// Trường air_* (nhiệt độ/độ ẩm không khí, từ DHT20) hợp lệ khi DHT20 đọc được.
+inline bool proto_air_valid(uint8_t status) { return !(status & ST_DHT20_ERR); }
 
 // packed + kiểu cố định độ rộng: hai họ chip (ESP32 và ESP32-S3) đều little-endian,
 // nên cùng một struct cho ra cùng chuỗi byte. static_assert bên dưới bắt lỗi nếu trình biên dịch chèn padding.

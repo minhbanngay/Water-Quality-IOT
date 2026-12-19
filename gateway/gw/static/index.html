@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trạm nước · Gateway</title>
+  <link rel="stylesheet" href="/static/dashboard.css">
+  <script defer src="/static/vendor/chart.umd.js"></script>
+  <script defer src="/static/dashboard.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap row">
+    <h1><svg width="32" height="36" viewBox="0 0 16 18" shape-rendering="crispEdges" aria-hidden="true"><path fill="#20385a" d="M7 0h2v2h2v3h2v3h2v7h-2v2H3v-2H1V8h2V5h2V2h2z"/><path fill="#39c6ff" d="M7 3h2v3h2v3h2v5h-2v1H5v-1H3V9h2V6h2z"/><path fill="white" d="M5 8h2v3H5z"/><path fill="#20385a" d="M6 11h1v2H6zm4 0h1v2h-1z"/></svg> Trạm nước</h1>
+    <div class="links" aria-label="Kết nối">
+      <span id="node">Node A</span><span id="serial">USB Serial</span>
+      <span id="gateway">Gateway</span><span id="cloudLink">CoreIOT</span>
+    </div>
+    <time id="clock"></time>
+  </div>
+</header>
+<main class="wrap">
+  <section class="metrics" aria-label="Số đo hiện tại">
+    <article id="water" class="panel metric">
+      <svg viewBox="0 0 16 16"><path stroke="#20385a" stroke-width="2" fill="#fff" d="M6 2h4v7h2v5H4V9h2z"/><path fill="#139dec" d="M7 5h2v5h2v3H5v-3h2z"/></svg>
+      <h2>Nhiệt độ nước</h2>
+      <div><strong>—</strong> °C</div>
+      <small>DS18B20</small>
+    </article>
+    <article id="tds" class="panel metric">
+      <svg viewBox="0 0 16 16"><path stroke="#20385a" stroke-width="2" fill="#fff" d="M5 2h6v2h-1v4h2v2h2v4H2v-4h2V8h2V4H5z"/><path fill="#2ac996" d="M5 9h6v2h2v2H3v-2h2z"/></svg>
+      <h2>TDS</h2>
+      <div><strong>—</strong> ppm</div>
+      <small>Điện áp</small>
+    </article>
+    <article id="air" class="panel metric">
+      <svg viewBox="0 0 16 16"><path stroke="#ad5327" stroke-width="2" d="M8 0v3m0 10v3M0 8h3m10 0h3M2 2l2 2m8 8 2 2M2 14l2-2m8-8 2-2"/><path fill="#ff9e39" d="M5 5h6v6H5z"/></svg>
+      <h2>Nhiệt độ không khí</h2>
+      <div><strong>—</strong> °C</div>
+      <small>DHT20</small>
+    </article>
+    <article id="humidity" class="panel metric">
+      <svg viewBox="0 0 16 16"><path fill="#9e86ff" stroke="#20385a" stroke-width="1.5" d="M7 1h2v3h2v3h2v6h-2v2H5v-2H3V7h2V4h2z"/><path fill="white" d="M5 8h2v3H5z"/></svg>
+      <h2>Độ ẩm không khí</h2>
+      <div><strong>—</strong> %</div>
+      <small>DHT20</small>
+    </article>
+  </section>
+  <div class="pair">
+    <section class="panel scene" aria-label="Trạm quan trắc">
+      <div class="garden">
+        <svg id="station" viewBox="0 0 200 90" preserveAspectRatio="xMidYMax meet" shape-rendering="crispEdges" role="img" aria-label="Hai đầu dò trong bể và DHT20 gửi số đo về YoloUNO, sau đó chuyển đến ESP32">
+        <defs>
+        <g id="cloud"><path fill="#e5f8ff" d="M0 7h4V4h5V1h8v2h4v4h6v4H0z"/><path fill="white" d="M1 6h5V3h4V0h6v2h4v4h5v3H1z"/></g>
+        <g id="plant">
+          <path fill="#205964" d="M0 0v-4h-3v-3h-2v-6h4v2h2v-4h2v-3h4v8H6v3h2v-3h3v-2h4v6h-3v3H8v3z"/>
+          <path fill="#41c690" d="M2-1v-5h-4v-2h-2v-4h2v2h2v2h2v-6h2v-3h2v6H5v8h2v-2h3v-3h2v-3h2v4h-3v3H8v2H5v1z"/>
+          <path fill="#a7ee79" d="M4-16h2v3H4zM-4-12h2v3h-2zm16 2h2v2h-2z"/>
+        </g>
+        <clipPath id="glass"><rect x="30" y="33" width="83" height="35"/></clipPath>
+        <!-- Mỗi dải lặp sau 32 px để nước trôi qua mép bể liên tục. -->
+        <g id="crest">
+          <path fill="#4bcaff" d="M0 39h5v-1h5v-1h7v1h4v1h5v1h6v8H0z"/>
+          <path fill="#9bf8ff" d="M0 39h5v-1h5v-1h7v1h4v1h5v1h6v2h-7v-1h-5v-1h-4v-1h-5v1H6v1H0z"/>
+          <path fill="#fff" d="M7 38h4v-1h5v1h-5v1H7zm13 1h5v1h-5z"/>
+        </g>
+        <path id="current" d="M0 0h8v-1h6v1H9v1H0zm18 3h4V2h7v1h-6v1h-5z"/>
+        <!-- Cùng một đường cho lõi dây và vệt sáng đi từ cảm biến tới Node A. -->
+        <path id="wireWater" pathLength="100" d="M49 47V13H127V41H133"/>
+        <path id="wireTds" pathLength="100" d="M92 49V18H122V45H133"/>
+        <path id="wireAir" pathLength="100" d="M143 31V39"/>
+        <g id="fault">
+          <path fill="#20385a" d="M-5-6H5V4H2L0 6L-2 4H-5Z"/>
+          <path fill="#ff7667" d="M-4-5H4V3H1L0 4L-1 3H-4Z"/>
+          <path fill="#20385a" d="M-1-4H1V-1H-1ZM-1 0H1V2H-1Z"/>
+        </g>
+        </defs>
+        <path fill="#b0edff" d="M0 26H200V46H0Z"/>
+        <path fill="#d0f7ff" d="M0 34H200V52H0Z"/>
+        <path fill="#ffed87" d="M23 6h10v2h3v3h2v10h-2v3h-3v2H23v-2h-3v-3h-2V11h2V8h3z"/>
+        <use class="cloud near" href="#cloud" x="4" y="17"/>
+        <use class="cloud far" href="#cloud" x="65" y="3"/>
+        <use class="cloud mid" href="#cloud" x="158" y="11"/>
+        <path fill="#5385a5" d="M45 8h2v1h2v1h1V9h2V8h2v1h-2v1h-2v1h-2v-1h-1V9h-2zM55 5h2v1h2V5h2v1h-2v1h-2V6h-2z"/>
+        <path fill="#69c9bd" d="M0 47h8v-5h8v-5h13v4h9v5h16v6h56v-7h22v-5h13v-5h12v5h14v-5h8v-6h13v5h8v46H0z"/>
+        <path fill="#8ae292" d="M0 51h12v-4h15v4h12v5h26v2h92v-7h16v-5h15v-5h12v40H0z"/>
+        <path fill="#c3f183" d="M0 60h200v22H0z"/><path fill="#70c783" d="M0 79h200v6H0z"/><path fill="#bc7957" d="M0 84h200v6H0z"/><path fill="#ecaa69" d="M0 84h12v3H0zm18 1h9v2h-9zm16-1h22v3H34zm31 1h9v3h-9zm18-1h28v2H83zm37 2h12v2h-12zm22-2h15v3h-15zm28 0h10v2h-10zm16 1h12v2h-12z"/>
+        <path fill="#83d768" d="M1 64h6v1H1zm17-4h4v1h-4zm101 2h6v1h-6zm60-7h4v1h-4zM40 77h9v1h-9zm64-1h4v1h-4zm33 0h9v1h-9z"/>
+        <path fill="#fffbb2" d="M51 76h4v1h-4zm19 1h7v1h-7zm43-1h8v1h-8zm41-2h6v1h-6z"/>
+        <g transform="translate(8 69)"><use class="leaves" href="#plant"/></g>
+        <g transform="translate(180 68)"><use class="leaves" href="#plant" style="animation-delay:-1.3s"/></g>
+        <path fill="#78c688" d="M17 71h109v5H17zm111-2h48v4h-48z"/>
+        <g fill="#20385a"><path d="M26 23h91v6h-2v40h3v4H25v-4h3V29h-2z"/><path d="M132 38h38v29h-38zM127 65h48v5h-48z"/></g>
+        <path fill="#e5fbff" d="M30 29h83v39H30z"/>
+        <g clip-path="url(#glass)">
+          <path fill="#4bcaff" d="M30 44h83v24H30z"/>
+          <path fill="#24b1ed" d="M30 54h83v14H30z"/>
+          <path fill="#169bd8" d="M30 63h83v5H30z"/>
+          <g class="surface">
+            <use href="#crest"/><use href="#crest" x="32"/><use href="#crest" x="64"/><use href="#crest" x="96"/>
+          </g>
+          <g class="current" fill="#a6f2ff" opacity=".65">
+            <use href="#current" y="46"/><use href="#current" x="32" y="46"/>
+            <use href="#current" x="64" y="46"/><use href="#current" x="96" y="46"/>
+          </g>
+          <g class="current deep" fill="#75dcff" opacity=".65">
+            <use href="#current" y="57"/><use href="#current" x="32" y="57"/>
+            <use href="#current" x="64" y="57"/><use href="#current" x="96" y="57"/>
+          </g>
+          <path class="bubbles" fill="#bdf9ff" d="M58 58h2v2h-2zm4-6h2v2h-2zm15 9h2v2h-2zm-7 5h2v2h-2zm11-17h1v2h-1z"/>
+          <path class="bubbles small" fill="#dcfcff" d="M40 58h1v1h-1zm4 6h2v2h-2zm53-6h2v2h-2zm4-4h1v1h-1z"/>
+        </g>
+        <g fill="none" stroke="#20385a" stroke-width="2.6">
+          <use href="#wireWater"/><use href="#wireTds"/>
+          <path stroke-width="1" d="M140 31v7"/><use href="#wireAir" stroke-width="1.6"/>
+        </g>
+        <g class="signals" fill="none" stroke-width="1.4">
+          <use id="pulseWater" href="#wireWater" stroke="#8bfff3"/>
+          <use id="pulseTds" href="#wireTds" stroke="#ffe578"/>
+          <use id="pulseAir" href="#wireAir" stroke="#fff599" stroke-width="1"/>
+        </g>
+        <!-- Mặt trước của vành bể che cả hai dây và tín hiệu phía sau. -->
+        <path fill="#20385a" d="M26 23h91v6H26z"/>
+        <path fill="#a4bbcb" d="M28 25h87v2H28zm0 45h87v1H28z"/>
+        <path fill="#def5ff" d="M29 25h13v1H29zm16 0h6v1h-6zm52 0h16v1H97z"/>
+        <path fill="white" opacity=".75" d="M33 30h2v32h-2zm4 1h1v19h-1zm70 10h2v22h-2z"/>
+        <path fill="#20385a" d="M46 45h6v15h-6zm42 1h9v8h-2v7h-2v-7h-2v7h-2v-7h-1z"/><path fill="#d9ecf5" d="M47 49h4v9h-4zm42-1h7v3h-7z"/>
+        <path fill="#defaff" d="M41 44h1v2h2v1h-2v2h-1v-2h-2v-1h2zM101 52h1v2h2v1h-2v2h-1v-2h-2v-1h2zM66 42h1v1h1v1h-1v1h-1v-1h-1v-1h1z"/>
+        <path fill="#328881" d="M134 40h34v24h-34z"/><path fill="#182e4b" d="M140 45h13v14h-13zm18 10h7v5h-7z"/><path fill="#ccd9d7" d="M142 46h9v8h-9zm-13 4h8v8h-8z"/>
+        <path fill="none" stroke="#ffe495" stroke-width="2" stroke-dasharray="2 2" d="M136 42h30m-30 20h30"/>
+        <path id="light" d="M157 46h6v6h-6z"/><path id="rays" stroke="#fff676" stroke-width="1.5" d="M160 43v-5m6 7 4-4m-16 4-4-4"/>
+        <g transform="translate(18 78)"><use class="leaves" href="#plant" style="animation-delay:-.45s"/></g>
+        <g transform="translate(171 78)"><use class="leaves" href="#plant" style="animation-delay:-1.7s"/></g>
+        <path fill="#fff" d="M8 73h2v-2h2v2h2v2h-2v2h-2v-2H8zm178 0h2v-2h2v2h2v2h-2v2h-2v-2h-2z"/><path fill="#ffad3e" d="M10 73h2v2h-2zm178 0h2v2h-2z"/>
+        <!-- DHT20 ở trên cạn và bo ESP32 nhận gói từ Node A. -->
+        <path fill="#20385a" d="M135 20h13v12h-13z"/>
+        <path fill="#fffce6" d="M136 21h11v10h-11z"/>
+        <path stroke="#62849a" stroke-dasharray="1 1" stroke-width="6" d="M138 26h7"/>
+        <path fill="#20385a" d="M177 21h16v28h-16zM183 48h4v14h-4z"/>
+        <path fill="#3c5883" d="M178 22h14v26h-14z"/>
+        <path fill="#c7dfe5" d="M181 26h8v10h-8zm1 18h6v5h-6z"/>
+        <path fill="#173453" d="M181 22h8v3h-8zm1 16h4v4h-4z"/>
+        <path stroke="#ffdc88" stroke-dasharray="1 2" d="M179 24v23m12-23v23"/>
+        <path id="usb" d="M187 39h2v2h-2z"/>
+        <path id="packet" fill="#ffea6b" stroke="#20385a" stroke-width=".6" d="M166 43h4v3h-4z"/>
+        <use class="fault" id="faultWater" href="#fault" x="49" y="34"/>
+        <use class="fault" id="faultTds" href="#fault" x="92" y="34"/>
+        <use class="fault" id="faultAir" href="#fault" x="142" y="13"/>
+        </svg>
+        <button id="sceneLed" aria-label="Bật hoặc tắt LED trên YoloUNO" disabled></button>
+        <span id="offline" hidden></span>
+      </div>
+      <div class="row caption">
+        <b>Bể chứa · Node A</b>
+        <span id="age">Đang kết nối…</span>
+        <span id="seq"></span>
+        <button id="motion" type="button" aria-controls="station">Bật hiệu ứng</button>
+      </div>
+    </section>
+    <aside class="panel">
+      <h2>Điều khiển</h2>
+      <div class="row control">
+        <b>LED YoloUNO</b>
+        <button id="swLed" disabled>Chưa rõ</button>
+      </div>
+      <form id="period" class="row control">
+        <label for="inPer">Chu kỳ đo <small id="perTxt">2–60 giây</small></label>
+        <div class="entry"><input id="inPer" type="number" min="2" max="60" step="0.001" placeholder="Giây" required>
+        <button disabled>Đặt</button></div>
+      </form>
+      <details>
+        <summary>Cài đặt nâng cao</summary>
+        <form id="calibration" class="row control">
+          <label for="inK">Hệ số TDS (k)<small>0,2 đến 5</small></label>
+          <div class="entry"><input id="inK" type="number" min="0.2" max="5" step="0.001" placeholder="1,00" required>
+          <button disabled>Đặt</button></div>
+        </form>
+        <button id="ask" disabled>Hỏi trạng thái Node A</button>
+      </details>
+      <div id="feedback" role="status">Đang chờ dữ liệu…</div>
+    </aside>
+  </div>
+  <div class="pair">
+    <section class="panel history">
+      <div class="row">
+        <h2>Lịch sử</h2>
+        <select id="series" aria-label="Thông số biểu đồ"></select>
+      </div>
+      <div id="ranges" class="row" role="group" aria-label="Khoảng thời gian"></div>
+      <div class="plot"><canvas id="chart" role="img" aria-label="Biểu đồ lịch sử"></canvas><span id="empty"></span></div>
+      <div class="row" id="stats"></div>
+    </section>
+    <section class="panel log">
+      <h2>Sự kiện gần đây</h2>
+      <div class="scroll" tabindex="0" role="region" aria-label="Nhật ký Gateway">
+        <table><tbody id="events"></tbody></table>
+      </div>
+      <details><summary>Thông tin Node B</summary><div id="bridge"></div></details>
+    </section>
+  </div>
+  <footer class="row"><span>Mực nước trong hình chỉ mang tính minh họa.</span><span id="version"></span></footer>
+</main>
+</body>
+</html>

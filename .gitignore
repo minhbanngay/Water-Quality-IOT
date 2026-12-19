@@ -20,3 +20,11 @@ docs/
 IOT-devices/
 
 Agents.md
+*.log
+gw_run.out
+
+# Sinh lại bằng tools/make_*.py, bản chính là file export
+coreiot/*_import.json
+
+# Firmware OTA, sinh bằng tools/make_ota.py
+coreiot/ota/
