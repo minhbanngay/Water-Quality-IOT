@@ -6,7 +6,7 @@ Hệ thống IoT giám sát nhiệt độ nước, TDS và nhiệt độ/độ �
 DS18B20, TDS, DHT20 (I2C) ─► Node A: YoloUNO ESP32-S3 ─ESP-NOW─► Node B: ESP32 DevKit ─USB Serial─► Gateway (Python, laptop) ─MQTT─► CoreIOT
 ```
 
-> Trạng thái: **P7 — đo đạc và hồ sơ**. Tiến độ chi tiết ở [docs/plan.md](docs/plan.md).
+> Trạng thái: **P7 — đo đạc và hồ sơ**.
 
 ## Cấu trúc
 
@@ -18,7 +18,6 @@ DS18B20, TDS, DHT20 (I2C) ─► Node A: YoloUNO ESP32-S3 ─ESP-NOW─► Node 
 | `gateway` | Gateway Python: Serial ↔ CoreIOT MQTT, giao diện web local, SQLite |
 | `coreiot` | Dashboard và RuleChain export từ CoreIOT (nhập lại: Dashboards / Rule chains → Add → Import) |
 | `tools` | Script sinh dashboard/RuleChain từ template, script đo đạc |
-| `docs` | [context](docs/context.md), [spec](docs/spec.md), [plan](docs/plan.md), [checklist](docs/checklist.md) |
 
 ## Build firmware
 
